@@ -37,6 +37,24 @@ jobs:
             --branch "${{ steps.tag.outputs.tag }}" \
             https://github.com/DarkFlippers/unleashed-firmware.git fw
 
+      # Build plain Unleashed first so we know how much flash is free without our code.
+      - name: Build plain Unleashed (size baseline)
+        run: |
+          cd fw
+          ./fbt COMPACT=1 DEBUG=0 firmware_all
+
+      - name: Measure plain Unleashed
+        if: always()
+        run: |
+          cd fw
+          SIZE_BIN="$(find toolchain -type f -path '*/bin/arm-none-eabi-size' | head -1)"
+          ELF="$(find build -name firmware.elf -type f | head -1)"
+          COPRO="lib/stm32wb_copro/firmware/stm32wb5x_BLE_Stack_light_fw.bin"
+          python3 .github/scripts/fw_size_report.py --size-bin "$SIZE_BIN" --elf "$ELF" \
+            --copro-bin "$COPRO" --copro-label ble_light --out ../size_plain.md > ../size_plain.json || true
+          cat ../size_plain.json
+          { echo "## Plain Unleashed ${{ steps.tag.outputs.tag }}"; cat ../size_plain.md; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Add Countdown Timer
         run: python3 countdown-src/patch_firmware.py fw countdown-src
 
@@ -46,7 +64,39 @@ jobs:
           git status --short
           git diff
 
-      - name: Build
+      - name: Build with Countdown Timer
+        run: |
+          cd fw
+          ./fbt COMPACT=1 DEBUG=0 firmware_all
+
+      - name: Measure with Countdown Timer
+        if: always()
+        run: |
+          cd fw
+          SIZE_BIN="$(find toolchain -type f -path '*/bin/arm-none-eabi-size' | head -1)"
+          ELF="$(find build -name firmware.elf -type f | head -1)"
+          COPRO="lib/stm32wb_copro/firmware/stm32wb5x_BLE_Stack_light_fw.bin"
+          python3 .github/scripts/fw_size_report.py --size-bin "$SIZE_BIN" --elf "$ELF" \
+            --copro-bin "$COPRO" --copro-label ble_light --out ../size_countdown.md > ../size_countdown.json || true
+          cat ../size_countdown.json
+          { echo "## With Countdown Timer"; cat ../size_countdown.md; } >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          try:
+              a = json.load(open("../size_plain.json"))
+              b = json.load(open("../size_countdown.json"))
+              pa, pb = a["usable_free_bytes"], b["usable_free_bytes"]
+              print("")
+              print("### Result")
+              print(f"- Free flash, plain Unleashed:  {pa/1024:.2f} KiB ({pa} bytes)")
+              print(f"- Free flash, with countdown:   {pb/1024:.2f} KiB ({pb} bytes)")
+              print(f"- Countdown timer uses:         {(pa-pb)/1024:.2f} KiB ({pa-pb} bytes)")
+              print("- FITS" if pb >= 0 else f"- TOO BIG by {-pb/1024:.2f} KiB ({-pb} bytes)")
+          except Exception as e:
+              print("Could not compare sizes:", e)
+          PY
+
+      - name: Package firmware
         run: |
           cd fw
           ./fbt COMPACT=1 DEBUG=0 updater_package
