@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Unleashed release tag, e.g. unlshd-095 (blank = latest release)"
+        description: "Unleashed release tag, e.g. unlshd-097 (blank = latest release)"
         required: false
-        default: ""
+        default: "unlshd-097"
 
 jobs:
   build:
