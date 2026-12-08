@@ -96,6 +96,16 @@ jobs:
               print("Could not compare sizes:", e)
           PY
 
+      - name: Build Countdown Timer app (.fap)
+        run: |
+          cd fw
+          ./fbt COMPACT=1 DEBUG=0 fap_countdown_app
+          FAP="$(find build -name countdown_app.fap -type f | head -1)"
+          echo "Found: $FAP"
+          test -n "$FAP"
+          mkdir -p ../out
+          cp "$FAP" ../out/countdown_app.fap
+
       - name: Package firmware
         run: |
           cd fw
