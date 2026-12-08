@@ -41,7 +41,7 @@ If the run fails, open the failed step and send me the log text.
 - Settings > Countdown Timer. Up/Down is 5 min, Left/Right is 1 hour (5 min to 10 h). OK starts.
 - You can leave the screen. The timer keeps running and shows e.g. `42m` in the status bar.
 - Reopen it to pause/resume (OK) or stop (hold OK).
-- At 0 a full screen alarm appears over any app, with one ascending chime, vibration and screen wake.
+- At 0 a full screen alarm appears over any app, with one ascending chime and screen wake.
   The chime repeats at a steady speed. The screen shows how long it has been sounding.
   Only OK stops it.
 
