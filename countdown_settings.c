@@ -1,5 +1,5 @@
 /*
- * Settings > Countdown Timer
+ * Countdown Timer (external app)
  *
  * A front end for the background countdown service. Leaving this screen does
  * NOT stop the timer.
@@ -33,7 +33,7 @@ typedef struct {
     FuriMessageQueue* queue;
     ViewPort* view_port;
     Gui* gui;
-    Countdown* countdown;
+    CountdownApi* countdown;
 
     CountdownStatus status;
     uint16_t minutes;
@@ -185,7 +185,7 @@ static void handle_input(SettingsApp* app, InputEvent* event) {
         }
         if(event->type == InputTypeShort) {
             if(event->key == InputKeyOk) {
-                countdown_start(app->countdown, app->minutes);
+                countdown_api_start(app->countdown, app->minutes);
             } else if(event->key == InputKeyBack) {
                 app->exit = true;
             }
@@ -195,9 +195,9 @@ static void handle_input(SettingsApp* app, InputEvent* event) {
     case CountdownStateRunning:
     case CountdownStatePaused:
         if(event->key == InputKeyOk && event->type == InputTypeShort) {
-            countdown_toggle_pause(app->countdown);
+            countdown_api_toggle_pause(app->countdown);
         } else if(event->key == InputKeyOk && event->type == InputTypeLong) {
-            countdown_stop(app->countdown);
+            countdown_api_stop(app->countdown);
         } else if(event->key == InputKeyBack && event->type == InputTypeShort) {
             app->exit = true; /* the timer keeps running in the background */
         }
@@ -206,7 +206,7 @@ static void handle_input(SettingsApp* app, InputEvent* event) {
     case CountdownStateAlarm:
         if(event->key == InputKeyOk &&
            (event->type == InputTypeShort || event->type == InputTypeLong)) {
-            countdown_silence(app->countdown);
+            countdown_api_silence(app->countdown);
         }
         break;
     }
@@ -224,7 +224,7 @@ int32_t countdown_settings_app(void* p) {
     app->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     app->queue = furi_message_queue_alloc(8, sizeof(InputEvent));
     app->countdown = furi_record_open(RECORD_COUNTDOWN);
-    countdown_get_status(app->countdown, &app->status);
+    countdown_api_get_status(app->countdown, &app->status);
 
     app->view_port = view_port_alloc();
     view_port_draw_callback_set(app->view_port, draw_callback, app);
@@ -238,10 +238,10 @@ int32_t countdown_settings_app(void* p) {
         FuriStatus status = furi_message_queue_get(app->queue, &event, POLL_MS);
 
         furi_mutex_acquire(app->mutex, FuriWaitForever);
-        countdown_get_status(app->countdown, &app->status);
+        countdown_api_get_status(app->countdown, &app->status);
         if(status == FuriStatusOk) {
             handle_input(app, &event);
-            countdown_get_status(app->countdown, &app->status);
+            countdown_api_get_status(app->countdown, &app->status);
         }
         furi_mutex_release(app->mutex);
 
