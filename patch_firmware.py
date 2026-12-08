@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add the Countdown Timer service + main-menu app to an Unleashed firmware checkout.
+"""Add the Countdown Timer boot service and external SD-card app to an Unleashed firmware checkout.
 
 usage: patch_firmware.py <firmware_dir> <countdown_files_dir>
 """
@@ -32,12 +32,12 @@ for name in ("countdown.h", "countdown_service.c", "countdown_settings.c"):
 fams = [f for f in apps.rglob("application.fam") if dest not in f.parents]
 print(f"found {len(fams)} application.fam files")
 
-# 2) create the normal main-menu app manifest
+# 2) create the service + external app manifest
 tpl = (src / "countdown.fam.in").read_text()
 (dest / "application.fam").write_text(tpl)
 
 
-# 3) register the service and normal app in their firmware metapackages
+# 3) register only the boot service in the firmware metapackages
 def all_provides():
     """Every provides=[...] list in the tree: (fam path, appid of its App block, items, match)."""
     out = []
@@ -82,6 +82,5 @@ register(
     "countdown_srv",
     prefer_appids=("basic_services",),
 )
-register("main menu", lambda i: "gpio" in i and "ibutton" in i, "countdown_app")
 
 print("\npatch OK")
