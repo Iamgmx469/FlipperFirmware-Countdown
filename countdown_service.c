@@ -6,7 +6,6 @@
  *
  *  - Time is measured with the RTC, so it stays accurate through sleep.
  *  - A small "42m" style readout appears in the status bar while a timer runs.
- *  - One minute before the end there is a double chirp.
  *  - At zero a fullscreen alarm is drawn over whatever is on screen, a single
  *    ascending chime loops, the Flipper vibrates and wakes the screen. Only OK stops it.
  *
@@ -26,7 +25,6 @@
 
 #define BEEP_VOLUME         1.0f
 #define ALARM_TICK_MS       50
-#define HEADSUP_S           60
 #define BACKLIGHT_REWAKE_MS 5000
 #define STATUS_WIDTH        26
 
@@ -56,7 +54,6 @@ struct Countdown {
     uint32_t alarm_start_tick;
     uint32_t overtime_ms;
     uint8_t note_index;
-    bool warned;
 
     /* service thread only */
     Gui* gui;
@@ -71,7 +68,6 @@ struct Countdown {
 typedef struct {
     bool want_alarm_vp;
     bool want_status_vp;
-    bool chirp;
     bool speaker_wanted;
     bool vibe;
     uint32_t freq; /* 0 = silence */
@@ -101,7 +97,6 @@ void countdown_start(Countdown* c, uint16_t minutes) {
         c->total_s = (uint32_t)minutes * 60U;
         c->end_ts = furi_hal_rtc_get_timestamp() + c->total_s;
         c->paused_s = 0;
-        c->warned = false;
         c->state = CountdownStateRunning;
     }
     furi_mutex_release(c->mutex);
@@ -147,20 +142,6 @@ void countdown_get_status(Countdown* c, CountdownStatus* status) {
     furi_mutex_release(c->mutex);
 }
 
-/* ---------- tone helpers ---------- */
-
-/* The alarm speeds up the longer it is ignored (percent of normal note length). */
-static uint32_t alarm_length_pct(uint32_t overtime_ms) {
-    if(overtime_ms < 30000UL) return 100;
-    if(overtime_ms < 60000UL) return 75;
-    return 55;
-}
-
-static uint32_t scaled_ms(uint16_t ms, uint32_t pct) {
-    uint32_t v = ((uint32_t)ms * pct) / 100U;
-    return v ? v : 1;
-}
-
 /* ---------- speaker (service thread only) ---------- */
 
 static void speaker_off(Countdown* c) {
@@ -189,19 +170,6 @@ static void speaker_play(Countdown* c, uint32_t freq) {
     }
 }
 
-static void chirp(Countdown* c) {
-    notification_message(c->notifications, &sequence_single_vibro);
-    if(furi_hal_speaker_acquire(20)) {
-        for(int i = 0; i < 2; i++) {
-            furi_hal_speaker_start(1500.0f, 0.6f);
-            furi_delay_ms(100);
-            furi_hal_speaker_stop();
-            furi_delay_ms(80);
-        }
-        furi_hal_speaker_release();
-    }
-}
-
 /* ---------- drawing ---------- */
 
 static void format_time(char* buf, size_t size, uint32_t total_s) {
@@ -224,14 +192,7 @@ static void alarm_draw(Canvas* canvas, void* ctx) {
 
     char tmp[16];
     char buf[32];
-    bool flash = ((overtime_ms / 500U) % 2) == 0;
-
     canvas_clear(canvas);
-    canvas_set_color(canvas, ColorBlack);
-    if(flash) {
-        canvas_draw_box(canvas, 0, 0, 128, 64);
-        canvas_set_color(canvas, ColorWhite);
-    }
 
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str_aligned(canvas, 64, 11, AlignCenter, AlignCenter, "TIME'S UP!");
@@ -297,29 +258,24 @@ static uint32_t countdown_tick(Countdown* c, TickResult* r) {
             c->overtime_ms = 0;
             c->note_index = 0xFF;
         } else {
-            if(!c->warned && left <= HEADSUP_S) {
-                c->warned = true;
-                r->chirp = true;
-            }
             wait = (left > 70) ? 10000 : 1000;
         }
     }
 
     if(c->state == CountdownStateAlarm) {
         uint32_t overtime = now_tick - c->alarm_start_tick;
-        uint32_t pct = alarm_length_pct(overtime);
         const uint8_t note_count = sizeof(alarm_notes) / sizeof(alarm_notes[0]);
 
         uint32_t cycle = 0;
         for(uint8_t i = 0; i < note_count; i++) {
-            cycle += scaled_ms(alarm_notes[i].ms, pct);
+            cycle += alarm_notes[i].ms;
         }
 
         uint32_t pos = overtime % cycle;
         uint32_t acc = 0;
         uint8_t idx = 0;
         for(uint8_t i = 0; i < note_count; i++) {
-            acc += scaled_ms(alarm_notes[i].ms, pct);
+            acc += alarm_notes[i].ms;
             if(pos < acc) {
                 idx = i;
                 break;
@@ -347,11 +303,9 @@ static uint32_t countdown_tick(Countdown* c, TickResult* r) {
 
 /* Everything that touches the GUI, speaker or notifications happens here, without the mutex. */
 static void countdown_apply(Countdown* c, const TickResult* r) {
-    bool need_records = r->chirp || r->want_alarm_vp || r->want_status_vp || c->alarm_vp ||
-                        c->status_vp;
+    bool need_records = r->want_alarm_vp || r->want_status_vp || c->alarm_vp || c->status_vp;
     if(need_records) ensure_records(c);
 
-    if(r->chirp) chirp(c);
 
     if(r->want_alarm_vp && !c->alarm_vp) {
         c->alarm_vp = view_port_alloc();
