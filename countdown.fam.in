@@ -10,12 +10,14 @@ App(
     order=1000,
 )
 
+# External app: lives on the SD card, so it costs no firmware flash.
 App(
     appid="countdown_app",
     name="Countdown Timer",
-    apptype=FlipperAppType.APP,
+    apptype=FlipperAppType.EXTERNAL,
     entry_point="countdown_settings_app",
-    requires=["countdown_srv", "gui"],
+    requires=["gui"],
     sources=["countdown_settings.c"],
     stack_size=2 * 1024,
+    fap_category="Tools",
 )
