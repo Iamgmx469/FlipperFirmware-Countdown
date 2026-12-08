@@ -24,7 +24,7 @@ if not apps.is_dir():
 
 # 1) copy sources
 dest.mkdir(parents=True, exist_ok=True)
-for name in ("countdown.h", "countdown_service.c", "countdown_settings.c"):
+for name in ("countdown.h", "countdown_service.c", "countdown_settings.c", "countdown.png"):
     if not (src / name).is_file():
         fail(f"missing {name} in {src}")
     shutil.copy(src / name, dest / name)
