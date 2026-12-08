@@ -69,7 +69,6 @@ typedef struct {
     bool want_alarm_vp;
     bool want_status_vp;
     bool speaker_wanted;
-    bool vibe;
     uint32_t freq; /* 0 = silence */
 } TickResult;
 
@@ -282,10 +281,6 @@ static uint32_t countdown_tick(Countdown* c, TickResult* r) {
             }
         }
 
-        /* buzz at the start of every loop for the first minute */
-        if(idx == 0 && c->note_index != 0 && overtime < 60000UL) {
-            r->vibe = true;
-        }
         c->note_index = idx;
         c->overtime_ms = overtime;
 
@@ -335,9 +330,6 @@ static void countdown_apply(Countdown* c, const TickResult* r) {
 
     if(r->speaker_wanted) {
         speaker_play(c, r->freq);
-        if(r->vibe) {
-            notification_message(c->notifications, &sequence_single_vibro);
-        }
         uint32_t now = furi_get_tick();
         if(c->last_backlight_tick == 0 || (now - c->last_backlight_tick) >= BACKLIGHT_REWAKE_MS) {
             notification_message(c->notifications, &sequence_display_backlight_on);
