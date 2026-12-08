@@ -20,4 +20,5 @@ App(
     sources=["countdown_settings.c"],
     stack_size=2 * 1024,
     fap_category="Tools",
+    fap_icon="countdown.png",
 )
