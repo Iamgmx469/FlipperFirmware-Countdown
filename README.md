@@ -42,7 +42,7 @@ If the run fails, open the failed step and send me the log text.
 - You can leave the screen. The timer keeps running and shows e.g. `42m` in the status bar.
 - Reopen it to pause/resume (OK) or stop (hold OK).
 - At 0 a full screen alarm appears over any app, with one ascending chime, vibration and screen wake.
-  The chime repeats and speeds up if ignored. Only OK stops it.
-- 1 minute before the end you get a double chirp.
+  The chime repeats at a steady speed. The screen shows how long it has been sounding.
+  Only OK stops it.
 
 Keep **Settings > System > Auto Power Off** off for long timers.
