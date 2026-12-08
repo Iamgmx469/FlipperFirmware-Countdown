@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add the Countdown Timer service + settings entry to an Unleashed firmware checkout.
+"""Add the Countdown Timer service + main-menu app to an Unleashed firmware checkout.
 
 usage: patch_firmware.py <firmware_dir> <countdown_files_dir>
 """
@@ -32,29 +32,12 @@ for name in ("countdown.h", "countdown_service.c", "countdown_settings.c"):
 fams = [f for f in apps.rglob("application.fam") if dest not in f.parents]
 print(f"found {len(fams)} application.fam files")
 
-# 2) find where "Clock & Alarm" sits so we can appear right after it
-order = 100
-for fam in fams:
-    text = fam.read_text()
-    m = re.search(r'appid\s*=\s*["\']clock_settings["\']', text)
-    if not m:
-        continue
-    start = text.rfind("App(", 0, m.start())
-    end = text.find("\nApp(", m.start())
-    block = text[start : end if end != -1 else len(text)]
-    mo = re.search(r"order\s*=\s*(\d+)", block)
-    if mo:
-        order = int(mo.group(1)) + 1
-    print(f"clock_settings found in {fam.relative_to(fw)}, using order={order}")
-    break
-else:
-    print("clock_settings not found, using default order=100")
-
-tpl = (src / "countdown.fam.in").read_text().replace("__ORDER__", str(order))
+# 2) create the normal main-menu app manifest
+tpl = (src / "countdown.fam.in").read_text()
 (dest / "application.fam").write_text(tpl)
 
 
-# 3) register the two apps in the firmware's metapackage lists
+# 3) register the service and normal app in their firmware metapackages
 def all_provides():
     """Every provides=[...] list in the tree: (fam path, appid of its App block, items, match)."""
     out = []
@@ -99,6 +82,6 @@ register(
     "countdown_srv",
     prefer_appids=("basic_services",),
 )
-register("settings menu", lambda i: "clock_settings" in i, "countdown_settings")
+register("main menu", lambda i: "gpio" in i and "ibutton" in i, "countdown_app")
 
 print("\npatch OK")
