@@ -7,7 +7,7 @@
  *  - Time is measured with the RTC, so it stays accurate through sleep.
  *  - A small "42m" style readout appears in the status bar while a timer runs.
  *  - At zero a fullscreen alarm is drawn over whatever is on screen, a single
- *    ascending chime loops, the Flipper vibrates and wakes the screen. Only OK stops it.
+ *    ascending chime loops and wakes the screen. Only OK stops it.
  *
  * Locking rule: the service never calls into the GUI while holding its mutex,
  * because the GUI calls the draw/input callbacks while holding its own lock.
