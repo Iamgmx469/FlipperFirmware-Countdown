@@ -104,7 +104,7 @@ static void draw_running(Canvas* canvas, SettingsApp* app) {
     /* progress bar (time left) */
     canvas_draw_frame(canvas, BAR_X, BAR_Y, BAR_W, BAR_H);
     uint32_t total = app->status.total_s ? app->status.total_s : 1;
-    uint32_t fill = (uint32_t)(((uint64_t)app->status.remaining_s * BAR_INNER) / total);
+    uint32_t fill = (app->status.remaining_s * BAR_INNER) / total;
     if(fill > BAR_INNER) fill = BAR_INNER;
     if(fill > 0) {
         canvas_draw_box(canvas, BAR_X + 2, BAR_Y + 2, fill, BAR_H - 4);
