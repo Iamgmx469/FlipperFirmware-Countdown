@@ -7,8 +7,8 @@
  *  - Time is measured with the RTC, so it stays accurate through sleep.
  *  - A small "42m" style readout appears in the status bar while a timer runs.
  *  - One minute before the end there is a double chirp.
- *  - At zero a fullscreen alarm is drawn over whatever is on screen, a random
- *    tone loops, the Flipper vibrates and wakes the screen. Only OK stops it.
+ *  - At zero a fullscreen alarm is drawn over whatever is on screen, a single
+ *    ascending chime loops, the Flipper vibrates and wakes the screen. Only OK stops it.
  *
  * Locking rule: the service never calls into the GUI while holding its mutex,
  * because the GUI calls the draw/input callbacks while holding its own lock.
@@ -38,73 +38,9 @@ typedef struct {
     uint16_t ms;
 } Note;
 
-typedef struct {
-    const char* name;
-    const Note* notes;
-    uint8_t count;
-} Tone;
-
-static const Note tone_classic[] = {{1000, 300}, {0, 300}};
-
-static const Note tone_watch[] = {
-    {2000, 70}, {0, 70}, {2000, 70}, {0, 70}, {2000, 70}, {0, 70}, {2000, 70}, {0, 600},
+static const Note alarm_notes[] = {
+    {1047, 180}, {1319, 180}, {1568, 180}, {2093, 420}, {0, 600},
 };
-
-static const Note tone_siren[] = {
-    {600, 100},
-    {700, 100},
-    {800, 100},
-    {900, 100},
-    {1000, 100},
-    {1100, 100},
-    {1200, 100},
-    {1100, 100},
-    {1000, 100},
-    {900, 100},
-    {800, 100},
-    {700, 100},
-};
-
-static const Note tone_doorbell[] = {{659, 350}, {523, 500}, {0, 700}};
-
-static const Note tone_chime[] = {{1047, 180}, {1319, 180}, {1568, 180}, {2093, 420}, {0, 600}};
-
-static const Note tone_fanfare[] = {
-    {523, 150}, {659, 150}, {784, 150}, {1047, 450}, {0, 150}, {784, 150}, {1047, 600}, {0, 600},
-};
-
-static const Note tone_warble[] = {
-    {1400, 70},
-    {1900, 70},
-    {1400, 70},
-    {1900, 70},
-    {1400, 70},
-    {1900, 70},
-    {1400, 70},
-    {1900, 70},
-    {0, 500},
-};
-
-static const Note tone_sos[] = {
-    {1200, 100}, {0, 100}, {1200, 100}, {0, 100}, {1200, 100}, {0, 250},
-    {1200, 300}, {0, 100}, {1200, 300}, {0, 100}, {1200, 300}, {0, 250},
-    {1200, 100}, {0, 100}, {1200, 100}, {0, 100}, {1200, 100}, {0, 800},
-};
-
-#define TONE(n, arr) {n, arr, (uint8_t)(sizeof(arr) / sizeof(arr[0]))}
-
-static const Tone tones[] = {
-    TONE("Classic Beep", tone_classic),
-    TONE("Digital Watch", tone_watch),
-    TONE("Siren", tone_siren),
-    TONE("Doorbell", tone_doorbell),
-    TONE("Chime", tone_chime),
-    TONE("Fanfare", tone_fanfare),
-    TONE("Warble", tone_warble),
-    TONE("SOS", tone_sos),
-};
-
-#define TONE_COUNT ((uint32_t)(sizeof(tones) / sizeof(tones[0])))
 
 /* ---------- state ---------- */
 
@@ -119,8 +55,6 @@ struct Countdown {
     uint32_t paused_s;
     uint32_t alarm_start_tick;
     uint32_t overtime_ms;
-    uint8_t tone;
-    uint8_t last_tone;
     uint8_t note_index;
     bool warned;
 
@@ -215,18 +149,6 @@ void countdown_get_status(Countdown* c, CountdownStatus* status) {
 
 /* ---------- tone helpers ---------- */
 
-/* Caller must hold the mutex. Random tone, never the same twice in a row. */
-static uint8_t pick_tone(Countdown* c) {
-    uint32_t idx;
-    if(c->last_tone >= TONE_COUNT) {
-        idx = furi_hal_random_get() % TONE_COUNT;
-    } else {
-        idx = (c->last_tone + 1 + (furi_hal_random_get() % (TONE_COUNT - 1))) % TONE_COUNT;
-    }
-    c->last_tone = (uint8_t)idx;
-    return (uint8_t)idx;
-}
-
 /* The alarm speeds up the longer it is ignored (percent of normal note length). */
 static uint32_t alarm_length_pct(uint32_t overtime_ms) {
     if(overtime_ms < 30000UL) return 100;
@@ -298,7 +220,6 @@ static void alarm_draw(Canvas* canvas, void* ctx) {
 
     furi_mutex_acquire(c->mutex, FuriWaitForever);
     uint32_t overtime_ms = c->overtime_ms;
-    uint8_t tone = c->tone;
     furi_mutex_release(c->mutex);
 
     char tmp[16];
@@ -322,8 +243,7 @@ static void alarm_draw(Canvas* canvas, void* ctx) {
     snprintf(buf, sizeof(buf), "Over by %s", tmp);
     canvas_draw_str_aligned(canvas, 64, 39, AlignCenter, AlignCenter, buf);
 
-    snprintf(buf, sizeof(buf), "Tone: %s", tones[tone % TONE_COUNT].name);
-    canvas_draw_str_aligned(canvas, 64, 53, AlignCenter, AlignCenter, buf);
+    canvas_draw_str_aligned(canvas, 64, 53, AlignCenter, AlignCenter, "Alarm sounding");
 }
 
 static void alarm_input(InputEvent* event, void* ctx) {
@@ -375,7 +295,6 @@ static uint32_t countdown_tick(Countdown* c, TickResult* r) {
             c->state = CountdownStateAlarm;
             c->alarm_start_tick = now_tick;
             c->overtime_ms = 0;
-            c->tone = pick_tone(c);
             c->note_index = 0xFF;
         } else {
             if(!c->warned && left <= HEADSUP_S) {
@@ -388,19 +307,19 @@ static uint32_t countdown_tick(Countdown* c, TickResult* r) {
 
     if(c->state == CountdownStateAlarm) {
         uint32_t overtime = now_tick - c->alarm_start_tick;
-        const Tone* tone = &tones[c->tone % TONE_COUNT];
         uint32_t pct = alarm_length_pct(overtime);
+        const uint8_t note_count = sizeof(alarm_notes) / sizeof(alarm_notes[0]);
 
         uint32_t cycle = 0;
-        for(uint8_t i = 0; i < tone->count; i++) {
-            cycle += scaled_ms(tone->notes[i].ms, pct);
+        for(uint8_t i = 0; i < note_count; i++) {
+            cycle += scaled_ms(alarm_notes[i].ms, pct);
         }
 
         uint32_t pos = overtime % cycle;
         uint32_t acc = 0;
         uint8_t idx = 0;
-        for(uint8_t i = 0; i < tone->count; i++) {
-            acc += scaled_ms(tone->notes[i].ms, pct);
+        for(uint8_t i = 0; i < note_count; i++) {
+            acc += scaled_ms(alarm_notes[i].ms, pct);
             if(pos < acc) {
                 idx = i;
                 break;
@@ -415,7 +334,7 @@ static uint32_t countdown_tick(Countdown* c, TickResult* r) {
         c->overtime_ms = overtime;
 
         r->speaker_wanted = true;
-        r->freq = tone->notes[idx].freq;
+        r->freq = alarm_notes[idx].freq;
         wait = ALARM_TICK_MS;
     }
 
@@ -481,7 +400,6 @@ int32_t countdown_srv(void* p) {
     Countdown* c = malloc(sizeof(Countdown));
     memset(c, 0, sizeof(Countdown));
     c->state = CountdownStateIdle;
-    c->last_tone = 0xFF;
     c->note_index = 0xFF;
     c->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     c->wake = furi_message_queue_alloc(4, sizeof(uint8_t));
