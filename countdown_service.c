@@ -43,6 +43,7 @@ static const Note alarm_notes[] = {
 /* ---------- state ---------- */
 
 struct Countdown {
+    CountdownApi api;
     FuriMutex* mutex;
     FuriMessageQueue* wake;
 
@@ -87,7 +88,7 @@ static void wake_service(Countdown* c) {
 
 /* ---------- public API ---------- */
 
-void countdown_start(Countdown* c, uint16_t minutes) {
+static void countdown_start(Countdown* c, uint16_t minutes) {
     if(minutes < COUNTDOWN_MIN_MINUTES) minutes = COUNTDOWN_MIN_MINUTES;
     if(minutes > COUNTDOWN_MAX_MINUTES) minutes = COUNTDOWN_MAX_MINUTES;
 
@@ -102,7 +103,7 @@ void countdown_start(Countdown* c, uint16_t minutes) {
     wake_service(c);
 }
 
-void countdown_toggle_pause(Countdown* c) {
+static void countdown_toggle_pause(Countdown* c) {
     furi_mutex_acquire(c->mutex, FuriWaitForever);
     if(c->state == CountdownStateRunning) {
         c->paused_s = remaining_s_locked(c);
@@ -115,7 +116,7 @@ void countdown_toggle_pause(Countdown* c) {
     wake_service(c);
 }
 
-void countdown_stop(Countdown* c) {
+static void countdown_stop(Countdown* c) {
     furi_mutex_acquire(c->mutex, FuriWaitForever);
     if(c->state == CountdownStateRunning || c->state == CountdownStatePaused) {
         c->state = CountdownStateIdle;
@@ -124,7 +125,7 @@ void countdown_stop(Countdown* c) {
     wake_service(c);
 }
 
-void countdown_silence(Countdown* c) {
+static void countdown_silence(Countdown* c) {
     furi_mutex_acquire(c->mutex, FuriWaitForever);
     if(c->state == CountdownStateAlarm) {
         c->state = CountdownStateIdle;
@@ -133,7 +134,7 @@ void countdown_silence(Countdown* c) {
     wake_service(c);
 }
 
-void countdown_get_status(Countdown* c, CountdownStatus* status) {
+static void countdown_get_status(Countdown* c, CountdownStatus* status) {
     furi_mutex_acquire(c->mutex, FuriWaitForever);
     status->state = c->state;
     status->total_s = c->total_s;
@@ -350,7 +351,13 @@ int32_t countdown_srv(void* p) {
     c->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     c->wake = furi_message_queue_alloc(4, sizeof(uint8_t));
 
-    furi_record_create(RECORD_COUNTDOWN, c);
+    c->api.ctx = c;
+    c->api.start = countdown_start;
+    c->api.toggle_pause = countdown_toggle_pause;
+    c->api.stop = countdown_stop;
+    c->api.silence = countdown_silence;
+    c->api.get_status = countdown_get_status;
+    furi_record_create(RECORD_COUNTDOWN, &c->api);
 
     while(true) {
         TickResult r;
